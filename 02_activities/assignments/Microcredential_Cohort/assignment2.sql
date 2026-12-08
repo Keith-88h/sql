@@ -22,7 +22,9 @@ The `||` values concatenate the columns into strings.
 Edit the appropriate columns -- you're making two edits -- and the NULL rows will be fixed. 
 All the other rows will remain the same. */
 --QUERY 1
-
+SELECT 
+product_name || ', ' || coalesce(product_size, ' ') || ' (' || coalesce(product_qty_type, ' unit') || ')' AS product_details
+FROM product;
 
 
 
@@ -39,8 +41,33 @@ each new market date for each customer, or select only the unique market dates p
 (without purchase details) and number those visits. 
 HINT: One of these approaches uses ROW_NUMBER() and one uses DENSE_RANK(). 
 Filter the visits to dates before April 29, 2022. */
---QUERY 2
+--QUERY 2 */
 
+-- there is something wrong with this ROW_NUMBER query 
+-- the counter should not go up if the customer visits the market on the same day more than once
+SELECT
+customer_id
+,market_date
+,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY market_date) AS customer_visit
+FROM customer_purchases
+WHERE market_date < '2022-04-29';
+
+-- alt method with dense_rank
+-- correct behaviour - counter doesn't advance if the customer visits more than one on the same date
+SELECT
+* 
+,DENSE_RANK() OVER (PARTITION BY customer_id ORDER BY market_date) AS visits_by_customer
+FROM customer_purchases
+WHERE market_date < '2022-04-29';
+
+-- second alt method works by counting unique visits by market date for each customer
+-- but doesn't use 'ROW_NUMBER' or 'DENSE_RANK'
+SELECT 
+customer_id
+,COUNT(DISTINCT market_date) AS customer_visit
+FROM customer_purchases
+WHERE market_date < '2022-04-29'
+GROUP BY customer_id;
 
 
 
@@ -53,7 +80,23 @@ only the customer’s most recent visit.
 HINT: Do not use the previous visit dates filter. */
 --QUERY 3
 
+-- this makes the most recent visit as '1' for each customer
+-- then selects the market_date for the most recent visit
+SELECT 
+x.customer_id
+,x.market_date
 
+FROM
+(
+	SELECT
+	customer_id
+	,market_date
+	,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY market_date DESC) AS most_recent_visit
+	FROM customer_purchases
+	WHERE market_date < '2022-04-29'
+) x
+
+WHERE most_recent_visit = 1;
 
 
 --END QUERY
@@ -65,6 +108,32 @@ customer_purchases table that indicates how many different times that customer h
 You can make this a running count by including an ORDER BY in the window function if desired.
 Filter the visits to dates before April 29, 2022. */
 --QUERY 4
+
+-- this counts the distint purchases by customer
+-- but doesn't count number of times the customer has purchased a particular product_id
+SELECT
+*
+,COUNT(DISTINCT product_id) AS distinct_customer_purchase
+FROM customer_purchases
+WHERE market_date < '2022-04-29'
+GROUP BY customer_id;
+
+-- try alt method with count()
+-- this returns a running total of number of times a customer purchased an item
+SELECT
+*
+,COUNT() OVER (PARTITION BY customer_id, product_id ORDER BY market_date) AS customer_purchase
+FROM customer_purchases
+WHERE market_date < '2022-04-29';
+
+
+-- this returns a ruuning total of the product_id purchased per customer_id 
+-- but doesn't use the COUNT function
+SELECT
+* 
+,ROW_NUMBER() OVER(PARTITION BY customer_id, product_id ORDER BY product_id) AS prod_purchaed_by_cust
+FROM customer_purchases
+WHERE market_date < '2022-04-29';
 
 
 
@@ -84,8 +153,11 @@ Remove any trailing or leading whitespaces. Don't just use a case statement for 
 
 Hint: you might need to use INSTR(product_name,'-') to find the hyphens. INSTR will help split the column. */
 --QUERY 5
+SELECT 
+product_name
+,SUBSTR(product_name, INSTR(product_name, '-')+1, INSTR(product_name, '-')) AS description
 
-
+FROM product;
 
 
 --END QUERY
@@ -93,8 +165,12 @@ Hint: you might need to use INSTR(product_name,'-') to find the hyphens. INSTR w
 
 /* 2. Filter the query to show any product_size value that contain a number with REGEXP. */
 --QUERY 6
+SELECT 
+product_name
+,product_size
 
-
+FROM product
+WHERE product_size REGEXP '[0-9]';
 
 
 --END QUERY
@@ -111,7 +187,43 @@ HINT: There are a possibly a few ways to do this query, but if you're struggling
 with a UNION binding them. */
 --QUERY 7
 
+-- create first temp table - summarize customer purchases by date
+-- if table temp.customer_purchases exits, delete it
+DROP TABLE IF EXISTS temp.customer_purchases_by_date;
 
+-- make temp table  
+CREATE TABLE temp.customer_purchases_by_date AS
+
+SELECT
+market_date
+,SUM(cost_per_quantity * quantity) AS sales_value
+FROM customer_purchases
+GROUP BY market_date;
+
+-- create second ranking table based on customer_purchases_by_date
+DROP TABLE IF EXISTS temp.customer_purchases_ranking;
+
+-- make temp table  
+CREATE TABLE temp.customer_purchases_ranking AS
+
+SELECT
+market_date
+,sales_value
+,RANK() OVER (ORDER BY sales_value DESC) AS sales_rank
+FROM customer_purchases_by_date;
+
+-- query the customer_purchases_ranking table for best_day and worst_day with UNION
+SELECT 
+market_date
+,MAX(sales_value) AS [sales]
+FROM customer_purchases_ranking
+
+UNION
+
+SELECT 
+market_date
+,MIN(sales_value) AS [sales]
+FROM customer_purchases_ranking
 
 
 --END QUERY
@@ -132,7 +244,44 @@ How many customers are there (y).
 Before your final group by you should have the product of those two queries (x*y).  */
 --QUERY 8
 
+-- find each unique vendor and product_id in vendor_inventory
+-- get vendor_name and product_name
 
+-- make temp table for unique vendor sales 
+DROP TABLE IF EXISTS temp.vendor_sales;
+
+CREATE TABLE temp.vendor_sales AS
+
+SELECT DISTINCT
+vendor_name
+,product_name
+,original_price
+,original_price * 5 AS per_customer_sales
+FROM vendor_inventory as vi
+INNER JOIN vendor as v
+	ON vi.vendor_id = v.vendor_id
+INNER JOIN product as p
+	ON vi.product_id = p.product_id
+
+GROUP BY vendor_name, product_name;
+
+-- make another temp table for customer names
+DROP TABLE IF EXISTS temp.cust_names;
+
+CREATE TABLE temp.cust_names AS
+
+SELECT
+(customer_first_name || ' ' || customer_last_name) AS customer_name
+FROM customer
+
+-- cross join temp.vendor_sales with temp.cust_names
+SELECT 
+customer_name
+,vendor_name
+,product_name
+,per_customer_sales
+FROM temp.cust_names
+CROSS JOIN temp.vendor_sales
 
 
 --END QUERY
@@ -144,7 +293,13 @@ This table will contain only products where the `product_qty_type = 'unit'`.
 It should use all of the columns from the product table, as well as a new column for the `CURRENT_TIMESTAMP`.  
 Name the timestamp column `snapshot_timestamp`. */
 --QUERY 9
+DROP TABLE IF EXISTS TEMP.product_units;
+CREATE TEMP TABLE TEMP.product_units AS
 
+SELECT *
+,CURRENT_TIMESTAMP AS snapshot_timestamp
+FROM product
+WHERE product_qty_type = 'unit'
 
 
 
@@ -154,7 +309,8 @@ Name the timestamp column `snapshot_timestamp`. */
 /*2. Using `INSERT`, add a new row to the product_units table (with an updated timestamp). 
 This can be any product you desire (e.g. add another record for Apple Pie). */
 --QUERY 10
-
+INSERT INTO TEMP.product_units
+VALUES('24','Apple Pie - Large','14"','3','unit',CURRENT_TIMESTAMP);
 
 
 
@@ -166,9 +322,8 @@ This can be any product you desire (e.g. add another record for Apple Pie). */
 
 HINT: If you don't specify a WHERE clause, you are going to have a bad time.*/
 --QUERY 11
-
-
-
+DELETE FROM TEMP.product_units
+WHERE product_id = 24;
 
 --END QUERY
 
@@ -190,10 +345,58 @@ Finally, make sure you have a WHERE statement to update the right row,
 	you'll need to use product_units.product_id to refer to the correct row within the product_units table. 
 When you have all of these components, you can run the update statement. */
 --QUERY 12
+ALTER TABLE TEMP.product_units
+ADD current_quantity INT;
 
+-- create temp table to hold values
+DROP TABLE IF EXISTS TEMP.product_last_qty;
+CREATE TEMP TABLE TEMP.product_last_qty AS
 
+-- get last_value quantity for each product_id 
+SELECT
+product_id
+,quantity
+,rn_last_qty AS last_qty
 
+FROM
+--inner query 
+(
+	SELECT 
+	product_id
+	,quantity
+	,market_date
+	,ROW_NUMBER() OVER(PARTITION BY product_id ORDER BY market_date DESC) AS rn_last_qty
 
+	FROM vendor_inventory
+) AS vi
+WHERE rn_last_qty = 1;
+
+-- make sure all the products are included with FULL JOIN 
+-- will create NULL values for missing product_ids in TEMP.product_last_qty table
+-- svae as temp table called product_all
+DROP TABLE IF EXISTS temp.product_all;
+CREATE TEMP TABLE temp.product_all AS
+
+SELECT *
+FROM product AS p
+FULL JOIN TEMP.product_last_qty AS plq
+	ON plq.product_id = p.product_id;
+
+-- coalesce NULL qty values to zero 
+UPDATE temp.product_all
+SET quantity = COALESCE(quantity, 0)
+WHERE quantity IS NULL
+
+-- set current_qty in TEMP.product_units to the quantity value in temp.product_all
+UPDATE TEMP.product_units AS pu
+SET current_quantity = 
+(
+	SELECT 
+	quantity
+	FROM temp.product_all as pa
+	WHERE pa.product_id = pu.product_id
+)	
+ 
 --END QUERY
 
 

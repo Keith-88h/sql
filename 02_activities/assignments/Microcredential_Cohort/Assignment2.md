@@ -57,7 +57,11 @@ The store wants to keep customer addresses. Propose two architectures for the CU
 **HINT:** search type 1 vs type 2 slowly changing dimensions. 
 
 ```
-Your answer...
+Handling Slowly Changing Dimensions (SCD) - Refer to page 3 of 'SQL-assignment-2-section-1-bookstore.drawio.pdf'
+
+SCD Type 1 - the simpliest approach that overwrites values with the latest current value.  No historical information is preserverd in the table.
+
+SCD Type 2 - requires additional fields to track the changes to specified values.  Each change creates a new record, keeping the old record intact.  This preserves the historical data.
 ```
 
 ***
