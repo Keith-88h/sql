@@ -41,7 +41,7 @@ each new market date for each customer, or select only the unique market dates p
 (without purchase details) and number those visits. 
 HINT: One of these approaches uses ROW_NUMBER() and one uses DENSE_RANK(). 
 Filter the visits to dates before April 29, 2022. */
---QUERY 2 */
+--QUERY 2 
 
 -- there is something wrong with this ROW_NUMBER query 
 -- the counter should not go up if the customer visits the market on the same day more than once
