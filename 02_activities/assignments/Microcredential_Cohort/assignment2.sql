@@ -23,7 +23,7 @@ Edit the appropriate columns -- you're making two edits -- and the NULL rows wil
 All the other rows will remain the same. */
 --QUERY 1
 SELECT 
-product_name || ', ' || coalesce(product_size, ' ') || ' (' || coalesce(product_qty_type, ' unit') || ')' AS product_details
+product_name || ', ' || coalesce(product_size, ' ') || ' (' || coalesce(product_qty_type, 'unit') || ')' AS product_details
 FROM product;
 
 
@@ -45,12 +45,12 @@ Filter the visits to dates before April 29, 2022. */
 
 -- there is something wrong with this ROW_NUMBER query 
 -- the counter should not go up if the customer visits the market on the same day more than once
-SELECT
-customer_id
-,market_date
-,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY market_date) AS customer_visit
-FROM customer_purchases
-WHERE market_date < '2022-04-29';
+--SELECT
+--customer_id
+--,market_date
+--,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY market_date) AS customer_visit
+--FROM customer_purchases
+--WHERE market_date < '2022-04-29';
 
 -- alt method with dense_rank
 -- correct behaviour - counter doesn't advance if the customer visits more than one on the same date
@@ -62,12 +62,12 @@ WHERE market_date < '2022-04-29';
 
 -- second alt method works by counting unique visits by market date for each customer
 -- but doesn't use 'ROW_NUMBER' or 'DENSE_RANK'
-SELECT 
-customer_id
-,COUNT(DISTINCT market_date) AS customer_visit
-FROM customer_purchases
-WHERE market_date < '2022-04-29'
-GROUP BY customer_id;
+--SELECT 
+--customer_id
+--,COUNT(DISTINCT market_date) AS customer_visit
+--FROM customer_purchases
+--WHERE market_date < '2022-04-29'
+--GROUP BY customer_id;
 
 
 
@@ -93,7 +93,7 @@ FROM
 	,market_date
 	,ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY market_date DESC) AS most_recent_visit
 	FROM customer_purchases
-	WHERE market_date < '2022-04-29'
+	--WHERE market_date < '2022-04-29'
 ) x
 
 WHERE most_recent_visit = 1;
@@ -111,12 +111,12 @@ Filter the visits to dates before April 29, 2022. */
 
 -- this counts the distint purchases by customer
 -- but doesn't count number of times the customer has purchased a particular product_id
-SELECT
-*
-,COUNT(DISTINCT product_id) AS distinct_customer_purchase
-FROM customer_purchases
-WHERE market_date < '2022-04-29'
-GROUP BY customer_id;
+--SELECT
+--*
+--,COUNT(DISTINCT product_id) AS distinct_customer_purchase
+--FROM customer_purchases
+--WHERE market_date < '2022-04-29'
+--GROUP BY customer_id;
 
 -- try alt method with count()
 -- this returns a running total of number of times a customer purchased an item
@@ -129,11 +129,11 @@ WHERE market_date < '2022-04-29';
 
 -- this returns a ruuning total of the product_id purchased per customer_id 
 -- but doesn't use the COUNT function
-SELECT
-* 
-,ROW_NUMBER() OVER(PARTITION BY customer_id, product_id ORDER BY product_id) AS prod_purchaed_by_cust
-FROM customer_purchases
-WHERE market_date < '2022-04-29';
+--SELECT
+--* 
+--,ROW_NUMBER() OVER(PARTITION BY customer_id, product_id ORDER BY product_id) AS prod_purchaed_by_cust
+--FROM customer_purchases
+--WHERE market_date < '2022-04-29';
 
 
 
@@ -155,7 +155,7 @@ Hint: you might need to use INSTR(product_name,'-') to find the hyphens. INSTR w
 --QUERY 5
 SELECT 
 product_name
-,SUBSTR(product_name, INSTR(product_name, '-')+1, INSTR(product_name, '-')) AS description
+,TRIM(SUBSTR(product_name, INSTR(product_name, '-')+1, INSTR(product_name, '-'))) AS description
 
 FROM product;
 
@@ -272,7 +272,7 @@ CREATE TABLE temp.cust_names AS
 
 SELECT
 (customer_first_name || ' ' || customer_last_name) AS customer_name
-FROM customer
+FROM customer;
 
 -- cross join temp.vendor_sales with temp.cust_names
 SELECT 
@@ -299,7 +299,7 @@ CREATE TEMP TABLE TEMP.product_units AS
 SELECT *
 ,CURRENT_TIMESTAMP AS snapshot_timestamp
 FROM product
-WHERE product_qty_type = 'unit'
+WHERE product_qty_type = 'unit';
 
 
 
@@ -385,7 +385,7 @@ FULL JOIN TEMP.product_last_qty AS plq
 -- coalesce NULL qty values to zero 
 UPDATE temp.product_all
 SET quantity = COALESCE(quantity, 0)
-WHERE quantity IS NULL
+WHERE quantity IS NULL;
 
 -- set current_qty in TEMP.product_units to the quantity value in temp.product_all
 UPDATE TEMP.product_units AS pu
