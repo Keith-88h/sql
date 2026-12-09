@@ -22,10 +22,11 @@ The `||` values concatenate the columns into strings.
 Edit the appropriate columns -- you're making two edits -- and the NULL rows will be fixed. 
 All the other rows will remain the same. */
 --QUERY 1
-SELECT 
-product_name || ', ' || coalesce(product_size, ' ') || ' (' || coalesce(product_qty_type, 'unit') || ')' AS product_details
-FROM product;
 
+-- get rid of space between 'coalesce(product_size' single quotes 
+SELECT 
+product_name || ', ' || coalesce(product_size, '') || ' (' || coalesce(product_qty_type, 'unit') || ')' AS product_details
+FROM product;
 
 
 --END QUERY
@@ -160,6 +161,7 @@ product_name
 FROM product;
 
 
+
 --END QUERY
 
 
@@ -275,13 +277,15 @@ SELECT
 FROM customer;
 
 -- cross join temp.vendor_sales with temp.cust_names
+-- sum per_customer_sales for total by vendor bv product
 SELECT 
-customer_name
-,vendor_name
+vendor_name
 ,product_name
-,per_customer_sales
+,sum(per_customer_sales) AS total_sales
 FROM temp.cust_names
 CROSS JOIN temp.vendor_sales
+GROUP BY vendor_name, product_name;
+
 
 
 --END QUERY
